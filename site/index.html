@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>shiftline call center console</title>
+  <meta name="description" content="A call center operator's view of food orders moving through the shiftline state machines.">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Order desk</h1>
+    <p class="note">Demo with made-up data</p>
+    <div class="replay" role="group" aria-label="Replay">
+      <button type="button" id="play" class="btn btn--primary">Play</button>
+      <button type="button" id="step" class="btn">Next event</button>
+      <input type="range" id="clock" min="0" value="0" aria-label="Replay position">
+      <output id="time" for="clock" class="time"></output>
+    </div>
+    <label class="signed">Signed in as
+      <select id="operator" name="operator"></select>
+    </label>
+    <button type="button" id="undo">Undo my last entry</button>
+  </header>
+
+  <noscript><p class="message">This demo needs JavaScript to replay the orders.</p></noscript>
+  <p id="loading" class="message">Loading orders.</p>
+  <p id="error" class="message" role="alert" hidden>The order data did not load. Build it with <code>python -m shiftline.demo &gt; site/data.js</code>, then reload.</p>
+
+  <main id="desk" hidden>
+    <section class="queue" aria-labelledby="queue-title">
+      <h2 id="queue-title">Orders</h2>
+      <input type="search" id="search" name="search" autocomplete="off" aria-label="Find by order, customer or restaurant" placeholder="Order, customer or restaurant">
+      <div class="filters" role="group" aria-label="Show">
+        <button type="button" data-show="attention">Needs attention</button>
+        <button type="button" data-show="open">Open</button>
+        <button type="button" data-show="all">All</button>
+      </div>
+      <table>
+        <thead><tr><th scope="col">Order</th><th scope="col">State</th><th scope="col" class="num">For</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" class="message" hidden></p>
+    </section>
+
+    <section class="detail" aria-labelledby="order-title">
+      <p id="none" class="message">Pick an order to see where it is and what can happen next.</p>
+      <div id="order" hidden>
+        <h2 id="order-title"></h2>
+        <p id="answer" class="lead" aria-live="polite"></p>
+        <dl id="facts"></dl>
+        <div class="machine"><svg id="diagram" role="img"></svg></div>
+        <h3>Record for the caller</h3>
+        <p id="scope"></p>
+        <label class="reason" id="reason-field">Reason, if the caller gives one
+          <input type="text" id="reason" name="reason" autocomplete="off">
+        </label>
+        <div id="actions" class="filters"></div>
+        <p id="result" role="status"></p>
+        <h3>What can happen next</h3>
+        <ul id="next"></ul>
+        <h3>History</h3>
+        <table>
+          <thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">What happened</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script src="data.js"></script>
+  <script src="machine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

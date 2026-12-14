@@ -1,0 +1,30 @@
+[project]
+name = "shiftline"
+version = "0.1.0"
+description = "State machines for food orders, from the user to the restaurant and the courier."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+shiftline = "shiftline.cli:main"
+
+[dependency-groups]
+dev = ["hypothesis>=6", "mypy>=1.11", "pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
