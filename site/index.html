@@ -10,17 +10,18 @@
 <body>
   <header class="bar">
     <h1>Order desk</h1>
-    <p class="note">Demo with made-up data</p>
-    <div class="replay" role="group" aria-label="Replay">
-      <button type="button" id="play" class="btn btn--primary">Play</button>
-      <button type="button" id="step" class="btn">Next event</button>
-      <input type="range" id="clock" min="0" value="0" aria-label="Replay position">
-      <output id="time" for="clock" class="time"></output>
-    </div>
+    <p class="note">Made-up data</p>
+    <details class="replay">
+      <summary>Replay <output id="time" for="clock" class="time"></output></summary>
+      <div class="controls" role="group" aria-label="Replay">
+        <button type="button" id="play">Play</button>
+        <button type="button" id="step">Next event</button>
+        <input type="range" id="clock" min="0" value="0" aria-label="Replay position">
+      </div>
+    </details>
     <label class="signed">Signed in as
       <select id="operator" name="operator"></select>
     </label>
-    <button type="button" id="undo">Undo my last entry</button>
   </header>
 
   <noscript><p class="message">This demo needs JavaScript to replay the orders.</p></noscript>
@@ -36,35 +37,56 @@
         <button type="button" data-show="open">Open</button>
         <button type="button" data-show="all">All</button>
       </div>
+      <label class="check"><input type="checkbox" id="mine" name="mine"> Only my restaurants</label>
       <table>
         <thead><tr><th scope="col">Order</th><th scope="col">State</th><th scope="col" class="num">For</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
+      <button type="button" id="more" hidden></button>
       <p id="empty" class="message" hidden></p>
     </section>
 
     <section class="detail" aria-labelledby="order-title">
-      <p id="none" class="message">Pick an order to see where it is and what can happen next.</p>
+      <p id="none" class="message">Pick an order to see where it is.</p>
       <div id="order" hidden>
+        <button type="button" id="back">Back to orders</button>
         <h2 id="order-title"></h2>
         <p id="answer" class="lead" aria-live="polite"></p>
-        <dl id="facts"></dl>
-        <div class="machine"><svg id="diagram" role="img"></svg></div>
-        <h3>Record for the caller</h3>
-        <p id="scope"></p>
-        <label class="reason" id="reason-field">Reason, if the caller gives one
-          <input type="text" id="reason" name="reason" autocomplete="off">
-        </label>
-        <div id="actions" class="filters"></div>
-        <p id="result" role="status"></p>
-        <h3>What can happen next</h3>
-        <ul id="next"></ul>
-        <h3>History</h3>
-        <table>
-          <thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">What happened</th></tr></thead>
-          <tbody id="history"></tbody>
-        </table>
+        <div class="tabs" role="tablist" aria-label="About this order">
+          <button type="button" role="tab" id="tab-summary" aria-controls="panel-summary">Summary</button>
+          <button type="button" role="tab" id="tab-progress" aria-controls="panel-progress">Progress</button>
+          <button type="button" role="tab" id="tab-history" aria-controls="panel-history">History</button>
+        </div>
+
+        <div role="tabpanel" id="panel-summary" aria-labelledby="tab-summary">
+          <dl id="facts"></dl>
+          <p id="scope"></p>
+          <div id="actions" class="filters"></div>
+          <form id="confirm" hidden>
+            <label class="reason">Reason, if the caller gives one
+              <input type="text" id="reason" name="reason" autocomplete="off">
+            </label>
+            <div class="filters">
+              <button type="submit" id="record" class="btn--primary"></button>
+              <button type="button" id="dismiss">Not now</button>
+            </div>
+          </form>
+          <p id="waiting"></p>
+        </div>
+
+        <div role="tabpanel" id="panel-progress" aria-labelledby="tab-progress" hidden>
+          <div class="machine"><svg id="diagram" role="img"></svg></div>
+        </div>
+
+        <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden>
+          <table>
+            <thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">What happened</th></tr></thead>
+            <tbody id="history"></tbody>
+          </table>
+        </div>
       </div>
+      <p id="result" role="status"></p>
+      <button type="button" id="undo" hidden>Undo my last entry</button>
     </section>
   </main>
   <script src="data.js"></script>

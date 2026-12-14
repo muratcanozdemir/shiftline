@@ -16,19 +16,25 @@ from shiftline.engine import Engine
 from shiftline.machines import LEG, ORDER, SHIFT
 from shiftline.model import ACTOR_OF, Event, Kind, OrderState, Status
 
-RESTAURANTS = 9
+COURIERS = 100
+RESTAURANTS = 40
+
+
+def _restaurants(first: int, last: int) -> list[str]:
+    return [f"restaurant-{n:03}" for n in range(first, last + 1)]
+
 
 # Who may act for callers, by restaurant. Orders of a restaurant missing here are view only.
 OPERATORS = {
-    "operator-1": ["restaurant-000", "restaurant-001", "restaurant-002"],
-    "operator-2": ["restaurant-003", "restaurant-004"],
-    "operator-3": ["restaurant-005", "restaurant-006"],
+    "operator-1": _restaurants(0, 11),
+    "operator-2": _restaurants(12, 21),
+    "operator-3": _restaurants(22, 31),
 }
 
 
-def _stream(couriers: int, seed: int) -> list[Event]:
+def _stream(couriers: int, restaurants: int, seed: int) -> list[Event]:
     """Synthetic events in time order, plus the mistakes a call center gets asked about."""
-    events = sorted(synthetic.events(couriers, seed, restaurants=RESTAURANTS), key=lambda e: e.at)
+    events = sorted(synthetic.events(couriers, seed, restaurants=restaurants), key=lambda e: e.at)
     numbers = {
         e.order_id: n for n, e in enumerate((e for e in events if e.kind is Kind.PLACE), 1001)
     }
@@ -41,24 +47,26 @@ def _stream(couriers: int, seed: int) -> list[Event]:
     picked = [e for e in events if e.kind is Kind.PICK_UP]
     accepted = [e for e in events if e.kind is Kind.ACCEPT]
     extra: list[Event] = []
-    for e in picked[2::7]:
+    for e in picked[2::25]:
         user = placed[e.order_id].actor_id
         extra.append(
             replace(e, kind=Kind.CANCEL, actor_id=user, at=e.at + second, reason="taking too long")
         )
-    for e in accepted[3::9]:
+    for e in accepted[3::40]:
         extra.append(replace(e, at=e.at + second, actor_id="restaurant-999"))
-    extra += [replace(e) for e in picked[4::11]]
+    extra += [replace(e) for e in picked[4::30]]
     # Leave a few refund decisions open, so that there is work waiting for somebody.
     decisions = [e for e in events if e.kind in (Kind.REFUND, Kind.REFUSE_REFUND)]
-    undecided = set(decisions[1::3])
+    undecided = set(decisions[1::5])
     return sorted([e for e in events if e not in undecided] + extra, key=lambda e: e.at)
 
 
-def replay(couriers: int = 4, seed: int = 11) -> dict[str, Any]:
+def replay(
+    couriers: int = COURIERS, restaurants: int = RESTAURANTS, seed: int = 11
+) -> dict[str, Any]:
     engine = Engine(timedelta(0))
     records: list[dict[str, Any]] = []
-    for at, group in groupby(_stream(couriers, seed), key=lambda e: e.at):
+    for at, group in groupby(_stream(couriers, restaurants, seed), key=lambda e: e.at):
         batch = list(group)
         states = {i: o.state.value for i, o in engine.orders.items()}
         seen = len(engine.rejections)

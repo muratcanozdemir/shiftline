@@ -34,6 +34,9 @@
   const words = (s) => s.replaceAll("_", " ");
   const clockTime = (iso) => iso.slice(11, 19);
 
+  const PAGE = 25;
+  const PLAY_STEP = 10;
+
   const params = new URLSearchParams(location.search);
   const view = {
     position: Math.min(events.length, Math.max(1, Number(params.get("at")) || Math.round(events.length * 0.55))),
@@ -41,10 +44,15 @@
     show: ["attention", "open", "all"].includes(params.get("show")) ? params.get("show") : "open",
     search: "",
     operator: Object.hasOwn(data.operators, params.get("as")) ? params.get("as") : Object.keys(data.operators)[0],
+    tab: ["summary", "progress", "history"].includes(params.get("tab")) ? params.get("tab") : "summary",
+    onlyMine: params.get("mine") !== "no",
+    pending: null,
+    shown: PAGE,
     timer: null,
   };
 
-  const STORE = "shiftline-operator";
+  /* Entries point at event numbers, so they are kept per data set. */
+  const STORE = `shiftline-operator-${events.length}`;
   let actions = [];
   try {
     actions = JSON.parse(sessionStorage.getItem(STORE)) || [];
@@ -74,22 +82,32 @@
     return node;
   }
 
+  const LABEL = { attention: "Needs attention", open: "Open", all: "All" };
+
   function drawQueue(world) {
     const needle = view.search.trim().toLowerCase();
-    const list = [...world.orders.values()]
-      .filter((o) => needle
-        ? [o.id, o.user, o.restaurant].some((v) => v.toLowerCase().includes(needle))
-        : view.show === "all" || (view.show === "open" ? OPEN.includes(o.state) : needsAttention(o)))
-      .sort((a, b) => a.since.localeCompare(b.since));
-    $("rows").replaceChildren(...list.map((order) => {
+    const own = [...world.orders.values()].filter((o) => !view.onlyMine || mayAct(o));
+    const matches = {
+      attention: needsAttention,
+      open: (o) => OPEN.includes(o.state),
+      all: () => true,
+    };
+    const list = needle
+      ? [...world.orders.values()].filter((o) => [o.id, o.user, o.restaurant].some((v) => v.toLowerCase().includes(needle)))
+      : own.filter(matches[view.show]);
+    /* Longest waiting first, except in All, where the newest changes are the interesting ones. */
+    list.sort((a, b) => (view.show === "all" ? -1 : 1) * a.since.localeCompare(b.since));
+    for (const button of document.querySelectorAll("[data-show]")) {
+      button.textContent = `${LABEL[button.dataset.show]} (${own.filter(matches[button.dataset.show]).length})`;
+    }
+    $("more").hidden = list.length <= view.shown;
+    $("more").textContent = `Show more (${list.length - view.shown} left)`;
+    $("rows").replaceChildren(...list.slice(0, view.shown).map((order) => {
       const row = element("tr", undefined, order.id === view.order ? { "aria-current": "true" } : {});
       const pick = element("button", order.id, { type: "button", "data-order": order.id });
       const id = element("td");
       id.append(pick);
       const state = element("td", words(order.state));
-      if (order.history.some((e) => e.problem && e.problem !== "duplicate")) {
-        state.append(element("span", "has a rejected request", { class: "flag" }));
-      }
       if (!mayAct(order)) state.append(element("span", "view only", { class: "flag" }));
       row.append(id, state, element("td", `${minutes(order.since, world.now)} min`, { class: "num" }));
       return row;
@@ -97,7 +115,7 @@
     $("empty").hidden = list.length > 0;
     $("empty").textContent = needle
       ? "No order matches that search at this point in the replay."
-      : "Nothing here right now. Move the replay forward or show all orders.";
+      : "Nothing here right now. Try All, or include other restaurants.";
     for (const button of document.querySelectorAll("[data-show]")) {
       button.setAttribute("aria-pressed", String(button.dataset.show === view.show));
     }
@@ -164,17 +182,18 @@
     }[order.state];
   }
 
-  function nextMoves(order) {
-    const list = data.moves
-      .filter((m) => m.from === order.state && m.by !== "courier")
-      .map((m) => `${WHO[m.by]} can ${CAN[m.kind]}`);
-    if (order.state === "accepted" && !order.courier) list.push("A courier on shift can take it");
+  /* What the order is waiting for that this operator cannot record. */
+  function waiting(order) {
+    const list = mayAct(order)
+      ? []
+      : offered(order).map((m) => `${WHO[m.by].toLowerCase()} to ${CAN[m.kind]}`);
+    if (order.state === "accepted" && !order.courier) list.push("a courier to take it");
     if (order.courier && order.leg) {
       for (const step of data.courierSteps) {
-        if (step.from === order.leg) list.push(`Courier can ${CAN[step.kind]}`);
+        if (step.from === order.leg) list.push(`the courier to ${CAN[step.kind]}`);
       }
     }
-    return list.length ? list : ["Nothing. This order is closed."];
+    return list.length ? `Possible next: ${list.join(", or ")}.` : "";
   }
 
   const offered = (order) => data.moves.filter((m) => m.from === order.state && m.by !== "courier");
@@ -187,29 +206,46 @@
     const key = `${view.operator} ${order.id} ${order.state}`;
     if ($("actions").dataset.key === key) return;
     $("actions").dataset.key = key;
-    $("reason").value = "";
+    choose(null);
     const allowed = mayAct(order);
-    $("scope").textContent = allowed
-      ? `You can act on orders from ${order.restaurant}.`
-      : `View only. ${view.operator} is not authorized for ${order.restaurant}.`;
-    $("reason-field").hidden = !allowed;
-    $("actions").hidden = !allowed;
-    const buttons = offered(order).map((move) =>
-      element("button", `${RECORD[move.kind]} (${WHO[move.by].toLowerCase()})`, { type: "button", "data-kind": move.kind }));
-    $("actions").replaceChildren(...(buttons.length ? buttons : [element("p", "No move is open to a caller now.")]));
+    const moves = allowed ? offered(order) : [];
+    $("scope").textContent = !allowed
+      ? `View only. ${view.operator} is not authorized for ${order.restaurant}.`
+      : moves.length ? "Record for the caller:" : "There is nothing to record for a caller now.";
+    $("actions").replaceChildren(...moves.map((move) =>
+      element("button", `${RECORD[move.kind]} (${WHO[move.by].toLowerCase()})`, { type: "button", "data-kind": move.kind })));
+  }
+
+  /* The reason field appears only once a move has been picked. */
+  function choose(kind) {
+    view.pending = kind;
+    $("confirm").hidden = !kind;
+    $("actions").hidden = Boolean(kind);
+    $("reason").value = "";
+    if (kind) $("record").textContent = `Confirm: ${RECORD[kind].toLowerCase()}`;
+  }
+
+  function drawTabs() {
+    for (const tab of document.querySelectorAll('[role="tab"]')) {
+      const selected = tab.id === `tab-${view.tab}`;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      $(tab.getAttribute("aria-controls")).hidden = !selected;
+    }
   }
 
   function drawOrder(world) {
     const order = world.orders.get(view.order);
     $("order").hidden = !order;
     $("none").hidden = Boolean(order);
+    $("desk").classList.toggle("reading", Boolean(order));
     if (!order) return;
     $("order-title").textContent = `${order.id}, ${words(order.state)}`;
     $("answer").textContent = answer(order);
     const facts = [
       ["Customer", order.user],
       ["Restaurant", order.restaurant],
-      ["Courier", order.courier ? `${order.courier}, now ${words(world.couriers[order.courier] || "offline")}` : "none"],
+      ["Courier", order.courier ? [order.courier, order.leg && words(order.leg)].filter(Boolean).join(", ") : "none yet"],
       ["In this state", `${minutes(order.since, world.now)} min`],
     ];
     $("facts").replaceChildren(...facts.map(([name, value]) => {
@@ -219,7 +255,9 @@
     }));
     drawMachine(order);
     drawActions(order);
-    $("next").replaceChildren(...nextMoves(order).map((text) => element("li", text)));
+    $("waiting").textContent = waiting(order);
+    const refused = order.history.filter((e) => e.problem && e.problem !== "duplicate").length;
+    $("tab-history").textContent = refused ? `History (${refused} rejected)` : "History";
     $("history").replaceChildren(...[...order.history].reverse().map((event) => {
       const row = element("tr", undefined, event.problem ? { class: "refused" } : {});
       const by = event.operator ? `${event.operator} for ${event.actor}` : event.actor;
@@ -234,7 +272,8 @@
 
   function draw() {
     const world = replayShiftline(data, actions, view.position);
-    $("undo").disabled = !actions.some(mine);
+    $("undo").hidden = !actions.some(mine);
+    $("mine").checked = view.onlyMine;
     $("operator").value = view.operator;
     $("clock").value = view.position;
     $("time").textContent = clockTime(world.now);
@@ -243,7 +282,8 @@
     $("play").textContent = view.timer ? "Pause" : "Play";
     drawQueue(world);
     drawOrder(world);
-    const query = new URLSearchParams({ at: view.position, show: view.show, as: view.operator });
+    drawTabs();
+    const query = new URLSearchParams({ at: view.position, show: view.show, as: view.operator, tab: view.tab, mine: view.onlyMine ? "yes" : "no" });
     if (view.order) query.set("order", view.order);
     if (!view.timer) history.replaceState(null, "", `?${query}`);
   }
@@ -263,7 +303,7 @@
     } else {
       if (view.position >= events.length) view.position = 1;
       view.timer = setInterval(() => {
-        view.position += 1;
+        view.position = Math.min(events.length, view.position + PLAY_STEP);
         if (view.position >= events.length) stop();
         draw();
       }, 900);
@@ -278,14 +318,43 @@
     draw();
   });
   $("actions").addEventListener("click", (e) => {
-    const kind = e.target.dataset.kind;
-    if (!kind) return;
+    if (!e.target.dataset.kind) return;
     stop();
+    choose(e.target.dataset.kind);
+    draw();
+    $("reason").focus();
+  });
+  $("dismiss").addEventListener("click", () => {
+    choose(null);
+    $("actions").querySelector("button")?.focus();
+  });
+  $("confirm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const kind = view.pending;
     actions.push({ operator: view.operator, after: view.position, order: view.order, kind, reason: $("reason").value.trim() });
     save();
+    choose(null);
     draw();
     $("result").textContent = `Recorded: ${RECORD[kind].toLowerCase()} for ${view.order}.`;
-    $("actions").querySelector("button")?.focus();
+    $("undo").focus();
+  });
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  for (const [index, tab] of tabs.entries()) {
+    const open = () => { view.tab = tab.id.slice(4); draw(); };
+    tab.addEventListener("click", open);
+    tab.addEventListener("keydown", (e) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!step) return;
+      const next = tabs[(index + step + tabs.length) % tabs.length];
+      next.click();
+      next.focus();
+    });
+  }
+  $("mine").addEventListener("change", (e) => { view.onlyMine = e.target.checked; draw(); });
+  $("back").addEventListener("click", () => {
+    view.order = null;
+    $("result").textContent = "";
+    draw();
   });
   $("undo").addEventListener("click", () => {
     const [last] = actions.splice(actions.findLastIndex(mine), 1);
@@ -293,10 +362,12 @@
     draw();
     $("result").textContent = `Removed your entry on ${last.order}.`;
   });
-  $("search").addEventListener("input", (e) => { view.search = e.target.value; draw(); });
-  document.querySelector(".filters").addEventListener("click", (e) => {
+  $("search").addEventListener("input", (e) => { view.search = e.target.value; view.shown = PAGE; draw(); });
+  $("more").addEventListener("click", () => { view.shown += PAGE; draw(); });
+  document.querySelector(".queue .filters").addEventListener("click", (e) => {
     if (!e.target.dataset.show) return;
     view.show = e.target.dataset.show;
+    view.shown = PAGE;
     draw();
   });
   $("rows").addEventListener("click", (e) => {

@@ -8,6 +8,7 @@ def test_replay_covers_what_an_operator_needs_to_see() -> None:
     problems = {e["problem"] for e in events}
     assert problems >= {None, "illegal_transition", "wrong_actor", "duplicate"}
     final = {e["order"]: e["after"] for e in events if e["order"]}
+    assert len(final) > 500
     assert "refund_pending" in final.values()
     assert len(data["moves"]) == len(ORDER)
 

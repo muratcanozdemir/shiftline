@@ -91,7 +91,7 @@ def random_actions(data: dict[str, Any], rng: random.Random) -> list[dict[str, A
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
 def test_console_agrees_with_the_engine_after_operator_entries() -> None:
-    data = replay()
+    data = replay(couriers=4)
     runs: list[list[dict[str, Any]]] = [[]]
     runs += [random_actions(data, random.Random(seed)) for seed in range(200)]
     output = subprocess.run(
