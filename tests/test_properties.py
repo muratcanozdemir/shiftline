@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 from shiftline import synthetic
 from shiftline.engine import Engine, build
 from shiftline.machines import ORDER
-from shiftline.model import Event, Kind, Segment, Subject
+from shiftline.model import SHIFT_KINDS, Event, Kind, Segment, Subject
 
 T0 = datetime(2030, 1, 1, tzinfo=UTC)
 LATENESS = timedelta(seconds=10)
@@ -56,6 +56,25 @@ def test_segments_are_ordered_and_order_moves_follow_the_table(stream: list[Even
                 for _ in ORDER:
                     reachable |= {after for before, after in legal if before in reachable}
                 assert second.state in reachable - {first.state}
+
+
+strangers = st.builds(
+    lambda kind, order, second: Event(kind, "x", T0 + timedelta(seconds=second), order, "x"),
+    st.sampled_from([k for k in Kind if k is not Kind.PLACE and k not in SHIFT_KINDS]),
+    st.sampled_from(["o1", "o2"]),
+    st.integers(0, 40),
+)
+
+
+@settings(max_examples=300)
+@given(st.lists(events, max_size=60), st.lists(strangers, min_size=1, max_size=20))
+def test_a_stranger_cannot_move_an_order(stream: list[Event], extra: list[Event]) -> None:
+    # Nothing after the stream's last event, which would move where flush ends.
+    last = max((e.at for e in stream), default=T0 - timedelta(seconds=1))
+    mixed = stream + [e for e in extra if e.at <= last]
+    assert list(build(sorted(mixed, key=lambda e: e.at))) == list(
+        build(sorted(stream, key=lambda e: e.at))
+    )
 
 
 def test_generated_data_is_entirely_legal() -> None:
