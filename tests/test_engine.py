@@ -156,3 +156,24 @@ def test_wire_format_round_trips() -> None:
 def test_bad_input_raises_value_error(line: str) -> None:
     with pytest.raises(ValueError):
         parse_event(line)
+
+
+@pytest.mark.parametrize("couriers", [("a", "b"), ("b", "a")])
+def test_events_at_one_instant_do_not_depend_on_arrival_order(couriers: tuple[str, str]) -> None:
+    """Two couriers take one order at once: the winner is not whoever arrived first."""
+    engine, _ = run(
+        *(event(Kind.GO_ONLINE, 0, actor=c) for c in couriers),
+        event(Kind.PLACE, 1),
+        event(Kind.ACCEPT, 2),
+        *(event(Kind.TAKE_ORDER, 3, actor=c) for c in couriers),
+    )
+    assert engine.orders["o1"].courier_id == "a"
+
+
+def test_after_settling_an_event_at_an_applied_time_is_late() -> None:
+    engine = Engine()
+    list(engine.add(event(Kind.PLACE, 1)))
+    list(engine.settle())
+    # Within the allowed lateness, but that instant has already been applied.
+    assert list(engine.add(event(Kind.ACCEPT, 1))) == []
+    assert problems(engine) == [Problem.LATE]
